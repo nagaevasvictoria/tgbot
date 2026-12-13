@@ -51,7 +51,7 @@ public class IngredientReader {
 
     /** Добавляет очищенный ингредиент в список, если он не пустой. */
     private void addIfNotEmpty(List<String> result, StringBuilder current) {
-        String ingredient = current.toString().trim().toLowerCase();
+        String ingredient = current.toString().trim().replaceAll("\\s+", " ").toLowerCase();
         if (!ingredient.isEmpty()) {
             result.add(ingredient);
         }

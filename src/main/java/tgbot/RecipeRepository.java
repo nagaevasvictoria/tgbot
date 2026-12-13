@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -51,16 +52,31 @@ public class RecipeRepository {
      *
      * @param userId идентификатор пользователя
      * @param name название
+     * @param category категория, пустая строка если не указана
      * @param ingredients ингредиенты
      * @param instruction инструкция
      * @return сохранённый рецепт; его номер - позиция в списке пользователя
      */
-    public Recipe add(long userId, String name, List<String> ingredients, String instruction) {
+    public Recipe add(long userId, String name, String category,
+                      List<String> ingredients, String instruction) {
         List<Recipe> list = recipesOf(userId);
-        Recipe recipe = new Recipe(list.size() + 1, name, ingredients, instruction);
+        Recipe recipe = new Recipe(list.size() + 1, name, category, ingredients, instruction);
         list.add(recipe);
         save();
         return recipe;
+    }
+
+    /**
+     * Добавляет рецепт без категории.
+     *
+     * @param userId идентификатор пользователя
+     * @param name название
+     * @param ingredients ингредиенты
+     * @param instruction инструкция
+     * @return сохранённый рецепт
+     */
+    public Recipe add(long userId, String name, List<String> ingredients, String instruction) {
+        return add(userId, name, "", ingredients, instruction);
     }
 
     /**
@@ -105,7 +121,63 @@ public class RecipeRepository {
     }
 
     /**
+     * Возвращает рецепты пользователя из указанной категории без учёта регистра.
+     *
+     * @param userId идентификатор пользователя
+     * @param category категория
+     * @return рецепты в порядке добавления, номера прежние; список может быть пустым
+     */
+    public List<Recipe> findByCategory(long userId, String category) {
+        List<Recipe> result = new ArrayList<>();
+        for (Recipe recipe : recipesOf(userId)) {
+            String own = recipe.getCategory();
+            if (own != null && own.equalsIgnoreCase(category)) {
+                result.add(recipe);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Возвращает все категории пользователя без повторов (регистр не учитывается)
+     * в порядке первого появления. Рецепты без категории пропускаются.
+     *
+     * @param userId идентификатор пользователя
+     * @return список категорий, может быть пустым
+     */
+    public List<String> findCategories(long userId) {
+        Map<String, String> unique = new LinkedHashMap<>();
+        for (Recipe recipe : recipesOf(userId)) {
+            String category = recipe.getCategory();
+            if (category != null && !category.isEmpty()) {
+                unique.putIfAbsent(category.toLowerCase(), category);
+            }
+        }
+        return new ArrayList<>(unique.values());
+    }
+
+    /**
      * Заменяет данные рецепта, номер сохраняется.
+     *
+     * @param userId идентификатор пользователя
+     * @param number номер рецепта
+     * @param name новое название
+     * @param category новая категория, пустая строка если не указана
+     * @param ingredients новые ингредиенты
+     * @param instruction новая инструкция
+     */
+    public void update(long userId, int number, String name, String category,
+                       List<String> ingredients, String instruction) {
+        List<Recipe> list = recipesOf(userId);
+        if (number < 1 || number > list.size()) {
+            return;
+        }
+        list.set(number - 1, new Recipe(number, name, category, ingredients, instruction));
+        save();
+    }
+
+    /**
+     * Заменяет данные рецепта и убирает категорию, номер сохраняется.
      *
      * @param userId идентификатор пользователя
      * @param number номер рецепта
@@ -113,13 +185,9 @@ public class RecipeRepository {
      * @param ingredients новые ингредиенты
      * @param instruction новая инструкция
      */
-    public void update(long userId, int number, String name, List<String> ingredients, String instruction) {
-        List<Recipe> list = recipesOf(userId);
-        if (number < 1 || number > list.size()) {
-            return;
-        }
-        list.set(number - 1, new Recipe(number, name, ingredients, instruction));
-        save();
+    public void update(long userId, int number, String name,
+                       List<String> ingredients, String instruction) {
+        update(userId, number, name, "", ingredients, instruction);
     }
 
     /**
@@ -154,7 +222,8 @@ public class RecipeRepository {
     private static void renumber(List<Recipe> list, int from) {
         for (int i = from; i < list.size(); i++) {
             Recipe recipe = list.get(i);
-            list.set(i, new Recipe(i + 1, recipe.getName(), recipe.getIngredients(), recipe.getInstruction()));
+            list.set(i, new Recipe(i + 1, recipe.getName(), recipe.getCategory(),
+                    recipe.getIngredients(), recipe.getInstruction()));
         }
     }
 

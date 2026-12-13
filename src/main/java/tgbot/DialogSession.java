@@ -8,6 +8,8 @@ public class DialogSession {
     private DialogStep step = DialogStep.IDLE;
     /** Название рецепта, который добавляют или редактируют. */
     private String draftName;
+    /** Категория рецепта, который добавляют или редактируют. */
+    private String draftCategory;
     /** Ингредиенты рецепта, который добавляют или редактируют. */
     private List<String> draftIngredients;
     /** ID редактируемого рецепта. */
@@ -16,6 +18,12 @@ public class DialogSession {
     /** Начинает добавление рецепта с указанным названием. */
     public void startAdd(String name) {
         draftName = name;
+        step = DialogStep.ADD_CATEGORY;
+    }
+
+    /** Запоминает категорию нового рецепта и переходит к вводу ингредиентов. */
+    public void setCategory(String category) {
+        draftCategory = category;
         step = DialogStep.ADD_INGREDIENTS;
     }
 
@@ -31,9 +39,15 @@ public class DialogSession {
         step = DialogStep.EDIT_NAME;
     }
 
-    /** Запоминает новое название и переходит к вводу ингредиентов. */
+    /** Запоминает новое название и переходит к вводу категории. */
     public void setEditedName(String name) {
         draftName = name;
+        step = DialogStep.EDIT_CATEGORY;
+    }
+
+    /** Запоминает новую категорию и переходит к вводу ингредиентов. */
+    public void setEditedCategory(String category) {
+        draftCategory = category;
         step = DialogStep.EDIT_INGREDIENTS;
     }
 
@@ -47,6 +61,7 @@ public class DialogSession {
     public void reset() {
         step = DialogStep.IDLE;
         draftName = null;
+        draftCategory = null;
         draftIngredients = null;
         editedId = 0;
     }
@@ -59,6 +74,11 @@ public class DialogSession {
     /** @return название рецепта в работе */
     public String getDraftName() {
         return draftName;
+    }
+
+    /** @return категория рецепта в работе */
+    public String getDraftCategory() {
+        return draftCategory;
     }
 
     /** @return ингредиенты рецепта в работе */

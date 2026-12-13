@@ -13,6 +13,9 @@ public class Recipe {
     /** Название рецепта. */
     private final String name;
 
+    /** Категория блюда, например «супы». Пустая строка, если не указана. */
+    private final String category;
+
     /** Список ингредиентов. */
     private final List<String> ingredients;
 
@@ -24,12 +27,14 @@ public class Recipe {
      *
      * @param id идентификатор рецепта
      * @param name название
+     * @param category категория блюда, пустая строка если не указана
      * @param ingredients ингредиенты
      * @param instruction инструкция приготовления
      */
-    public Recipe(int id, String name, List<String> ingredients, String instruction) {
+    public Recipe(int id, String name, String category, List<String> ingredients, String instruction) {
         this.id = id;
         this.name = name;
+        this.category = category;
         this.ingredients = List.copyOf(ingredients);
         this.instruction = instruction;
     }
@@ -47,6 +52,15 @@ public class Recipe {
     public String getName() {
         return name;
     }
+
+    /**
+     * Старые рецепты из файла не содержат категории, для них Gson оставляет null,
+     * поэтому здесь null превращается в пустую строку.
+     *
+     * @return категория рецепта, пустая строка если не указана
+     */
+    public String getCategory() {
+        return category == null ? "" : category; }
 
     /**
      * @return ингредиенты рецепта

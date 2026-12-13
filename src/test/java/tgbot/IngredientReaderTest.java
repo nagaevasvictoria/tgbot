@@ -54,4 +54,13 @@ public class IngredientReaderTest {
         Assertions.assertEquals(List.of("мука", "соль"),
                 reader.read("мука,, ,\n\nсоль,"));
     }
+
+    /**
+     * Тестирование того, что запятая внутри скобок не разделяет ингредиенты.
+     */
+    @Test
+    void testCommaInsideBracketsDoesNotSeparate() {
+        Assertions.assertEquals(List.of("сыр (твёрдый, тёртый)", "соль"),
+                reader.read("сыр (твёрдый, тёртый), соль"));
+    }
 }

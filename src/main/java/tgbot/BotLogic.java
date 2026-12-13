@@ -10,14 +10,17 @@ public class BotLogic {
     private static final String HELP_TEXT = """
             Как пользоваться ботом:
             /add <название> - добавить рецепт
-            /list - список ваших рецептов
+            /list [категория] - список рецептов (всех или одной категории)
+            /categories - показать ваши категории
             /recipe <id> - показать рецепт
             /edit <id> - изменить рецепт
             /delete <id> - удалить рецепт
             /help - показать эту инструкцию
 
             Ингредиенты пишите через запятую или с новой строки.
-            Дробные числа можно писать и через запятую, и через точку.""";
+            Дробные числа можно писать и через запятую, и через точку.
+            При добавлении рецепта укажите категорию или «-», если категория не нужна.
+            При изменении «-» оставляет категорию прежней, а «нет» убирает её.""";
 
     /** Состояния диалогов пользователей. */
     private final SessionStorage sessions;
@@ -65,7 +68,8 @@ public class BotLogic {
             case "/start" -> START_TEXT;
             case "/help" -> HELP_TEXT;
             case "/add" -> startAdd(chatId, session, argument);
-            case "/list" -> list(chatId);
+            case "/list" -> list(chatId, argument);
+            case "/categories" -> categories(chatId);
             case "/recipe" -> show(chatId, argument);
             case "/edit" -> startEdit(chatId, session, argument);
             case "/delete" -> delete(chatId, argument);
@@ -76,9 +80,11 @@ public class BotLogic {
     /** Обрабатывает ответ пользователя на текущем шаге диалога. */
     private String handleStep(long chatId, DialogSession session, String text) {
         return switch (session.getStep()) {
+            case ADD_CATEGORY -> receiveCategory(session, text);
             case ADD_INGREDIENTS -> receiveIngredients(session, text);
             case ADD_INSTRUCTION -> receiveInstruction(chatId, session, text);
             case EDIT_NAME -> receiveEditedName(chatId, session, text);
+            case EDIT_CATEGORY -> receiveEditedCategory(chatId, session, text);
             case EDIT_INGREDIENTS -> receiveEditedIngredients(chatId, session, text);
             case EDIT_INSTRUCTION -> receiveEditedInstruction(chatId, session, text);
             case IDLE -> "Не понял. Список команд: /help";
@@ -97,7 +103,19 @@ public class BotLogic {
                     + "или сначала удалите старый командой /delete <id>.";
         }
         session.startAdd(name);
+        return "Укажите категорию рецепта (например, супы) или «-», чтобы добавить без категории."
+                + existingCategories(chatId);
+    }
+
+    /** Принимает категорию нового рецепта. */
+    private String receiveCategory(DialogSession session, String text) {
+        session.setCategory(text.equals("-") ? "" : normalizeCategory(text));
         return "Укажите ингредиенты через запятую.";
+    }
+
+    /** Приводит категорию к нижнему регистру и схлопывает лишние пробелы. */
+    private String normalizeCategory(String text) {
+        return text.trim().replaceAll("\\s+", " ").toLowerCase();
     }
 
     /** Принимает ингредиенты нового рецепта. */
@@ -112,19 +130,49 @@ public class BotLogic {
 
     /** Принимает инструкцию и сохраняет новый рецепт. */
     private String receiveInstruction(long chatId, DialogSession session, String text) {
-        Recipe recipe = recipes.add(chatId, session.getDraftName(), session.getDraftIngredients(), text);
+        Recipe recipe = recipes.add(chatId, session.getDraftName(), session.getDraftCategory(),
+                session.getDraftIngredients(), text);
         session.reset();
         return "Рецепт «" + recipe.getName() + "» сохранён.";
     }
 
-    /** Показывает список рецептов пользователя. */
-    private String list(long chatId) {
-        List<Recipe> all = recipes.findAll(chatId);
-        if (all.isEmpty()) {
-            return "У вас пока нет рецептов. Добавьте первый командой /add <название>.";
+    /** Показывает список рецептов: все или только одной категории. */
+    private String list(long chatId, String categoryText) {
+        if (categoryText.isEmpty()) {
+            List<Recipe> all = recipes.findAll(chatId);
+            if (all.isEmpty()) {
+                return "У вас пока нет рецептов. Добавьте первый командой /add <название>.";
+            }
+            return formatList("Ваши рецепты:", all);
         }
-        StringBuilder builder = new StringBuilder("Ваши рецепты:");
-        for (Recipe recipe : all) {
+        String category = normalizeCategory(categoryText);
+        List<Recipe> found = recipes.findByCategory(chatId, category);
+        if (found.isEmpty()) {
+            return "В категории «" + category + "» нет рецептов." + existingCategories(chatId);
+        }
+        return formatList("Рецепты категории «" + category + "»:", found);
+    }
+
+    /** Показывает все категории пользователя. */
+    private String categories(long chatId) {
+        List<String> all = recipes.findCategories(chatId);
+        if (all.isEmpty()) {
+            return "Категорий пока нет. Укажите категорию при добавлении рецепта.";
+        }
+        return "Ваши категории: " + String.join(", ", all)
+                + "\nРецепты одной категории: /list <категория>";
+    }
+
+    /** Возвращает строку со списком категорий для подсказки или пустую строку, если их нет. */
+    private String existingCategories(long chatId) {
+        List<String> all = recipes.findCategories(chatId);
+        return all.isEmpty() ? "" : "\nЕсть категории: " + String.join(", ", all);
+    }
+
+    /** Собирает строку: заголовок и рецепты по одному в строке. */
+    private String formatList(String title, List<Recipe> list) {
+        StringBuilder builder = new StringBuilder(title);
+        for (Recipe recipe : list) {
             builder.append("\n").append(recipe.getId()).append(". ").append(recipe.getName());
         }
         return builder.toString();
@@ -139,7 +187,9 @@ public class BotLogic {
         if (recipe == null) {
             return notFound(idText);
         }
-        return recipe.getId() + ". " + recipe.getName()
+        String own = recipe.getCategory();
+        String category = own == null || own.isEmpty() ? "" : "\nКатегория: " + own;
+        return recipe.getId() + ". " + recipe.getName() + category
                 + "\nИнгредиенты: " + String.join(", ", recipe.getIngredients())
                 + "\nИнструкция: " + recipe.getInstruction();
     }
@@ -184,6 +234,26 @@ public class BotLogic {
                     + "). Введите другое название или «-».";
         }
         session.setEditedName(name);
+        return "Введите новую категорию, «-», чтобы оставить прежнюю, или «нет», чтобы убрать категорию."
+                + existingCategories(chatId);
+    }
+
+    /** Принимает новую категорию рецепта. */
+    private String receiveEditedCategory(long chatId, DialogSession session, String text) {
+        Recipe recipe = recipes.find(chatId, session.getEditedId());
+        if (recipe == null) {
+            session.reset();
+            return "Рецепт больше не существует. Редактирование отменено.";
+        }
+        String category;
+        if (text.equals("-")) {
+            category = recipe.getCategory();
+        } else if (text.equalsIgnoreCase("нет")) {
+            category = "";
+        } else {
+            category = normalizeCategory(text);
+        }
+        session.setEditedCategory(category);
         return "Укажите ингредиенты через запятую или «-», чтобы оставить прежние.";
     }
 
@@ -211,7 +281,8 @@ public class BotLogic {
         }
         String instruction = text.equals("-") ? recipe.getInstruction() : text;
         String name = session.getDraftName();
-        recipes.update(chatId, recipe.getId(), name, session.getDraftIngredients(), instruction);
+        recipes.update(chatId, recipe.getId(), name, session.getDraftCategory(),
+                session.getDraftIngredients(), instruction);
         session.reset();
         return "Рецепт «" + name + "» обновлён.";
     }

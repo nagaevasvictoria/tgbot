@@ -37,11 +37,6 @@ public class TelegramBot extends TelegramLongPollingBot {
                 new IngredientReader());
     }
 
-    /**
-     * Обрабатывает команды и текстовые сообщения пользователей.
-     *
-     * @param update входящее обновление от Telegram
-     */
     @Override
     public void onUpdateReceived(Update update) {
         if (!update.hasMessage() || !update.getMessage().hasText()) {
@@ -49,7 +44,13 @@ public class TelegramBot extends TelegramLongPollingBot {
         }
         String text = update.getMessage().getText();
         long chatId = update.getMessage().getChatId();
-        String answer = botLogic.handle(chatId, text);
+        String answer;
+        try {
+            answer = botLogic.handle(chatId, text);
+        } catch (RuntimeException exception) {
+            exception.printStackTrace();
+            answer = "Произошла ошибка. Попробуйте ещё раз.";
+        }
 
         sendMessage(String.valueOf(chatId), answer);
     }
@@ -75,11 +76,6 @@ public class TelegramBot extends TelegramLongPollingBot {
         }
     }
 
-    /**
-     * Возвращает имя бота из настроек.
-     *
-     * @return имя бота
-     */
     @Override
     public String getBotUsername() {
         return DOTENV.get("BOT_USERNAME");

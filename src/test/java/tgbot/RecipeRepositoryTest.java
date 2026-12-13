@@ -264,4 +264,95 @@ public class RecipeRepositoryTest {
         Assertions.assertEquals(5, added.getId());
         Assertions.assertEquals(5, loaded.findAll(USER_ID).size());
     }
+
+    /**
+     * Тестирование поиска по категории без учёта регистра: номера рецептов прежние.
+     */
+    @Test
+    void testFindByCategoryIgnoresCase() {
+        repository.add(USER_ID, "Борщ", "супы", List.of("свёкла"), "Варить");
+        repository.add(USER_ID, "Оладьи", "выпечка", List.of("мука"), "Жарить");
+        repository.add(USER_ID, "Щи", "супы", List.of("капуста"), "Тушить");
+
+        List<Recipe> soups = repository.findByCategory(USER_ID, "СУПЫ");
+
+        Assertions.assertEquals(2, soups.size());
+        Assertions.assertEquals("Борщ", soups.get(0).getName());
+        Assertions.assertEquals(3, soups.get(1).getId());
+        Assertions.assertTrue(repository.findByCategory(USER_ID, "десерты").isEmpty());
+        Assertions.assertTrue(repository.findByCategory(OTHER_USER_ID, "супы").isEmpty());
+    }
+
+    /**
+     * Тестирование того, что категория меняется при обновлении и не теряется при удалении.
+     */
+    @Test
+    void testCategoryIsKeptOnUpdateAndRemove() {
+        repository.add(USER_ID, "Борщ", "супы", List.of("свёкла"), "Варить");
+        repository.add(USER_ID, "Щи", "супы", List.of("капуста"), "Тушить");
+        repository.add(USER_ID, "Оладьи", "выпечка", List.of("мука"), "Жарить");
+
+        repository.update(USER_ID, 3, "Блины", "десерты", List.of("мука"), "Жарить");
+        repository.remove(USER_ID, 1);
+
+        Assertions.assertEquals("супы", repository.find(USER_ID, 1).getCategory());
+        Assertions.assertEquals("десерты", repository.find(USER_ID, 2).getCategory());
+        Assertions.assertEquals(2, repository.find(USER_ID, 2).getId());
+    }
+
+    /**
+     * Тестирование того, что категория сохраняется в файл.
+     */
+    @Test
+    void testCategorySurvivesRestart(@TempDir Path dir) {
+        String file = dir.resolve("recipes.json").toString();
+        new RecipeRepository(file).add(USER_ID, "Борщ", "супы", List.of("свёкла"), "Варить");
+
+        Recipe loaded = new RecipeRepository(file).find(USER_ID, 1);
+
+        Assertions.assertEquals("супы", loaded.getCategory());
+    }
+
+    /**
+     * Тестирование старого файла без поля категории: категория пустая, ошибок нет.
+     */
+    @Test
+    void testOldFileWithoutCategory(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("recipes.json");
+        Files.writeString(file, """
+                {"1": [{"id": 1, "name": "Борщ", "ingredients": ["свёкла"], "instruction": "Варить"}]}""");
+
+        RecipeRepository loaded = new RecipeRepository(file.toString());
+
+        Assertions.assertEquals("", loaded.find(USER_ID, 1).getCategory());
+        Assertions.assertTrue(loaded.findByCategory(USER_ID, "супы").isEmpty());
+    }
+
+    /**
+     * Тестирование списка категорий: без повторов, без учёта регистра, без пустых,
+     * в порядке появления.
+     */
+    @Test
+    void testFindCategories() {
+        repository.add(USER_ID, "Борщ", "супы", List.of("свёкла"), "Варить");
+        repository.add(USER_ID, "Оладьи", "выпечка", List.of("мука"), "Жарить");
+        repository.add(USER_ID, "Щи", "Супы", List.of("капуста"), "Тушить");
+        repository.add(USER_ID, "Чай", "", List.of("чай"), "Заварить");
+
+        Assertions.assertEquals(List.of("супы", "выпечка"), repository.findCategories(USER_ID));
+        Assertions.assertTrue(repository.findCategories(OTHER_USER_ID).isEmpty());
+    }
+
+    /**
+     * Тестирование того, что после удаления последнего рецепта категории её нет в списке.
+     */
+    @Test
+    void testCategoryDisappearsWithLastRecipe() {
+        repository.add(USER_ID, "Борщ", "супы", List.of("свёкла"), "Варить");
+        repository.add(USER_ID, "Оладьи", "выпечка", List.of("мука"), "Жарить");
+
+        repository.remove(USER_ID, 1);
+
+        Assertions.assertEquals(List.of("выпечка"), repository.findCategories(USER_ID));
+    }
 }

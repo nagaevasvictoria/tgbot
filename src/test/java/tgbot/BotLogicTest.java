@@ -1,5 +1,7 @@
 package tgbot;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -38,19 +40,29 @@ public class BotLogicTest {
             new RecipeRepository(), new IngredientReader());
 
     /**
-     * Добавляет рецепт через диалог: команда /add, ингредиенты, инструкция.
+     * Добавляет рецепт без категории: команда /add, «-» вместо категории,
+     * ингредиенты, инструкция.
      */
     private void addRecipe(long userId, String name, String ingredients,
                            String instruction) {
-        addRecipe(botLogic, userId, name, ingredients, instruction);
+        addRecipe(botLogic, userId, name, "-", ingredients, instruction);
+    }
+
+    /**
+     * Добавляет рецепт с категорией через диалог в основной логике бота.
+     */
+    private void addRecipeIn(long userId, String name, String category,
+                             String ingredients, String instruction) {
+        addRecipe(botLogic, userId, name, category, ingredients, instruction);
     }
 
     /**
      * Добавляет рецепт через диалог в указанной логике бота.
      */
-    private static void addRecipe(BotLogic logic, long userId, String name,
+    private static void addRecipe(BotLogic logic, long userId, String name, String category,
                                   String ingredients, String instruction) {
         logic.handle(userId, "/add " + name);
+        logic.handle(userId, category);
         logic.handle(userId, ingredients);
         logic.handle(userId, instruction);
     }
@@ -100,8 +112,10 @@ public class BotLogicTest {
      */
     @Test
     void testAddRecipe() {
-        Assertions.assertEquals("Укажите ингредиенты через запятую.",
+        Assertions.assertEquals("Укажите категорию рецепта (например, супы) или «-», чтобы добавить без категории.",
                 botLogic.handle(USER_ID, "/add Борщ"));
+        Assertions.assertEquals("Укажите ингредиенты через запятую.",
+                botLogic.handle(USER_ID, "-"));
         Assertions.assertEquals("Введите инструкцию приготовления.",
                 botLogic.handle(USER_ID, "свёкла"));
         Assertions.assertEquals("Рецепт «Борщ» сохранён.",
@@ -233,6 +247,8 @@ public class BotLogicTest {
     void testUsersHaveSeparateDialogs() {
         botLogic.handle(USER_ID, "/add Борщ");
         botLogic.handle(OTHER_USER_ID, "/add Щи");
+        botLogic.handle(USER_ID, "-");
+        botLogic.handle(OTHER_USER_ID, "-");
         botLogic.handle(USER_ID, "свёкла");
         botLogic.handle(OTHER_USER_ID, "капуста");
         botLogic.handle(OTHER_USER_ID, "Тушить");
@@ -292,9 +308,11 @@ public class BotLogicTest {
         addRecipe(USER_ID, "Борщ", "свёкла", "Варить");
         Assertions.assertEquals("Введите новое название или «-», чтобы оставить прежнее.",
                 botLogic.handle(USER_ID, "/edit 1"));
+        Assertions.assertEquals("Введите новую категорию, «-», чтобы оставить прежнюю, или «нет», чтобы убрать категорию.",
+                botLogic.handle(USER_ID, "Щи"));
         Assertions.assertEquals(
                 "Укажите ингредиенты через запятую или «-», чтобы оставить прежние.",
-                botLogic.handle(USER_ID, "Щи"));
+                botLogic.handle(USER_ID, "-"));
         Assertions.assertEquals(
                 "Введите инструкцию приготовления или «-», чтобы оставить прежнюю.",
                 botLogic.handle(USER_ID, "Капуста, морковь"));
@@ -315,6 +333,7 @@ public class BotLogicTest {
         botLogic.handle(USER_ID, "/edit 1");
         botLogic.handle(USER_ID, "-");
         botLogic.handle(USER_ID, "-");
+        botLogic.handle(USER_ID, "-");
         Assertions.assertEquals("Рецепт «Борщ» обновлён.",
                 botLogic.handle(USER_ID, "-"));
         Assertions.assertEquals("""
@@ -332,6 +351,7 @@ public class BotLogicTest {
         addRecipe(USER_ID, "Щи", "капуста", "Тушить");
         botLogic.handle(USER_ID, "/edit 2");
         botLogic.handle(USER_ID, "Солянка");
+        botLogic.handle(USER_ID, "-");
         botLogic.handle(USER_ID, "-");
         botLogic.handle(USER_ID, "-");
         Assertions.assertEquals("""
@@ -362,9 +382,9 @@ public class BotLogicTest {
         Assertions.assertEquals("Рецепт «борщ» уже есть в вашей книге (ID: 1). "
                         + "Введите другое название или «-».",
                 botLogic.handle(USER_ID, "борщ"));
-        Assertions.assertEquals(
-                "Укажите ингредиенты через запятую или «-», чтобы оставить прежние.",
+        Assertions.assertEquals("Введите новую категорию, «-», чтобы оставить прежнюю, или «нет», чтобы убрать категорию.",
                 botLogic.handle(USER_ID, "Солянка"));
+        botLogic.handle(USER_ID, "-");
         botLogic.handle(USER_ID, "-");
         botLogic.handle(USER_ID, "-");
         Assertions.assertEquals("""
@@ -380,9 +400,9 @@ public class BotLogicTest {
     void testEditOwnNameCase() {
         addRecipe(USER_ID, "Борщ", "свёкла", "Варить");
         botLogic.handle(USER_ID, "/edit 1");
-        Assertions.assertEquals(
-                "Укажите ингредиенты через запятую или «-», чтобы оставить прежние.",
+        Assertions.assertEquals("Введите новую категорию, «-», чтобы оставить прежнюю, или «нет», чтобы убрать категорию.",
                 botLogic.handle(USER_ID, "БОРЩ"));
+        botLogic.handle(USER_ID, "-");
         botLogic.handle(USER_ID, "-");
         botLogic.handle(USER_ID, "-");
         Assertions.assertEquals("""
@@ -415,7 +435,7 @@ public class BotLogicTest {
     @Test
     void testSameNameForDifferentUsers() {
         addRecipe(USER_ID, "Борщ", "свёкла", "Варить");
-        Assertions.assertEquals("Укажите ингредиенты через запятую.",
+        Assertions.assertEquals("Укажите категорию рецепта (например, супы) или «-», чтобы добавить без категории.",
                 botLogic.handle(OTHER_USER_ID, "/add Борщ"));
     }
 
@@ -428,12 +448,13 @@ public class BotLogicTest {
         String file = dir.resolve("recipes.json").toString();
         BotLogic first = new BotLogic(new SessionStorage(),
                 new RecipeRepository(file), new IngredientReader());
-        addRecipe(first, USER_ID, "Борщ", "свёкла", "Варить");
-        addRecipe(first, USER_ID, "Щи", "капуста", "Тушить");
-        addRecipe(first, USER_ID, "Окрошка", "квас", "Смешать");
+        addRecipe(first, USER_ID, "Борщ", "-", "свёкла", "Варить");
+        addRecipe(first, USER_ID, "Щи", "-", "капуста", "Тушить");
+        addRecipe(first, USER_ID, "Окрошка", "-", "квас", "Смешать");
         first.handle(USER_ID, "/delete 2");
         first.handle(USER_ID, "/edit 1");
         first.handle(USER_ID, "Солянка");
+        first.handle(USER_ID, "-");
         first.handle(USER_ID, "-");
         first.handle(USER_ID, "Варить два часа");
 
@@ -448,11 +469,260 @@ public class BotLogicTest {
                                 1. Солянка
                                 Ингредиенты: свёкла
                                 Инструкция: Варить два часа""", second.handle(USER_ID, "/recipe 1"));
-        addRecipe(second, USER_ID, "Рассольник", "огурцы", "Варить");
+        addRecipe(second, USER_ID, "Рассольник", "-", "огурцы", "Варить");
         Assertions.assertEquals("""
                                 Ваши рецепты:
                                 1. Солянка
                                 2. Окрошка
                                 3. Рассольник""", second.handle(USER_ID, "/list"));
+    }
+
+    /**
+     * Тестирование добавления рецепта с категорией: категория видна в карточке рецепта.
+     */
+    @Test
+    void testAddWithCategory() {
+        Assertions.assertEquals("Укажите категорию рецепта (например, супы) или «-», чтобы добавить без категории.",
+                botLogic.handle(USER_ID, "/add Борщ"));
+        Assertions.assertEquals("Укажите ингредиенты через запятую.",
+                botLogic.handle(USER_ID, "Супы"));
+        botLogic.handle(USER_ID, "свёкла");
+        botLogic.handle(USER_ID, "Варить");
+        Assertions.assertEquals("""
+                                1. Борщ
+                                Категория: супы
+                                Ингредиенты: свёкла
+                                Инструкция: Варить""", botLogic.handle(USER_ID, "/recipe 1"));
+    }
+
+    /**
+     * Тестирование рецепта без категории: в карточке нет строки с категорией.
+     */
+    @Test
+    void testAddWithoutCategory() {
+        addRecipe(USER_ID, "Борщ", "свёкла", "Варить");
+        Assertions.assertEquals("""
+                                1. Борщ
+                                Ингредиенты: свёкла
+                                Инструкция: Варить""", botLogic.handle(USER_ID, "/recipe 1"));
+        Assertions.assertEquals("В категории «супы» нет рецептов.",
+                botLogic.handle(USER_ID, "/list супы"));
+    }
+
+    /**
+     * Тестирование /list с категорией: только рецепты этой категории, номера прежние.
+     */
+    @Test
+    void testListByCategory() {
+        addRecipeIn(USER_ID, "Борщ", "супы", "свёкла", "Варить");
+        addRecipeIn(USER_ID, "Оладьи", "выпечка", "мука", "Жарить");
+        addRecipeIn(USER_ID, "Щи", "Супы", "капуста", "Тушить");
+        Assertions.assertEquals("""
+                                Рецепты категории «супы»:
+                                1. Борщ
+                                3. Щи""", botLogic.handle(USER_ID, "/list супы"));
+        Assertions.assertEquals("""
+                                Рецепты категории «супы»:
+                                1. Борщ
+                                3. Щи""", botLogic.handle(USER_ID, "/list   СУПЫ  "));
+        Assertions.assertEquals("""
+                                Рецепты категории «выпечка»:
+                                2. Оладьи""", botLogic.handle(USER_ID, "/list выпечка"));
+        Assertions.assertEquals("""
+                                Ваши рецепты:
+                                1. Борщ
+                                2. Оладьи
+                                3. Щи""", botLogic.handle(USER_ID, "/list"));
+    }
+
+    /**
+     * Тестирование категории из нескольких слов.
+     */
+    @Test
+    void testCategoryWithSeveralWords() {
+        addRecipeIn(USER_ID, "Борщ", "Первые  блюда", "свёкла", "Варить");
+        Assertions.assertEquals("""
+                                Рецепты категории «первые блюда»:
+                                1. Борщ""", botLogic.handle(USER_ID, "/list первые блюда"));
+    }
+
+    /**
+     * Тестирование категории, в которой нет рецептов.
+     */
+    @Test
+    void testListUnknownCategory() {
+        addRecipeIn(USER_ID, "Борщ", "супы", "свёкла", "Варить");
+        Assertions.assertEquals("В категории «десерты» нет рецептов.\nЕсть категории: супы",
+                botLogic.handle(USER_ID, "/list десерты"));
+    }
+
+    /**
+     * Тестирование того, что категории разных пользователей не пересекаются.
+     */
+    @Test
+    void testCategoriesAreSeparateForUsers() {
+        addRecipeIn(USER_ID, "Борщ", "супы", "свёкла", "Варить");
+        Assertions.assertEquals("В категории «супы» нет рецептов.",
+                botLogic.handle(OTHER_USER_ID, "/list супы"));
+    }
+
+    /**
+     * Тестирование команды /list посреди диалога: диалог отменяется, список выводится.
+     */
+    @Test
+    void testListByCategoryCancelsDialog() {
+        addRecipeIn(USER_ID, "Борщ", "супы", "свёкла", "Варить");
+        botLogic.handle(USER_ID, "/add Щи");
+        Assertions.assertEquals("""
+                                Рецепты категории «супы»:
+                                1. Борщ""", botLogic.handle(USER_ID, "/list супы"));
+        Assertions.assertEquals(NOT_UNDERSTOOD, botLogic.handle(USER_ID, "капуста"));
+    }
+
+    /**
+     * Тестирование изменения категории: новая берётся, «-» оставляет прежнюю.
+     */
+    @Test
+    void testEditCategory() {
+        addRecipeIn(USER_ID, "Борщ", "супы", "свёкла", "Варить");
+        botLogic.handle(USER_ID, "/edit 1");
+        botLogic.handle(USER_ID, "-");
+        botLogic.handle(USER_ID, "Первые блюда");
+        botLogic.handle(USER_ID, "-");
+        botLogic.handle(USER_ID, "-");
+        Assertions.assertEquals("""
+                                Рецепты категории «первые блюда»:
+                                1. Борщ""", botLogic.handle(USER_ID, "/list первые блюда"));
+        Assertions.assertEquals("В категории «супы» нет рецептов.\nЕсть категории: первые блюда",
+                botLogic.handle(USER_ID, "/list супы"));
+
+        botLogic.handle(USER_ID, "/edit 1");
+        botLogic.handle(USER_ID, "-");
+        botLogic.handle(USER_ID, "-");
+        botLogic.handle(USER_ID, "-");
+        botLogic.handle(USER_ID, "-");
+        Assertions.assertEquals("""
+                                Рецепты категории «первые блюда»:
+                                1. Борщ""", botLogic.handle(USER_ID, "/list первые блюда"));
+    }
+
+    /**
+     * Тестирование того, что категории сохраняются после перезапуска бота.
+     */
+    @Test
+    void testCategorySurvivesRestart(@TempDir Path dir) {
+        String file = dir.resolve("recipes.json").toString();
+        BotLogic first = new BotLogic(new SessionStorage(),
+                new RecipeRepository(file), new IngredientReader());
+        addRecipe(first, USER_ID, "Борщ", "супы", "свёкла", "Варить");
+        addRecipe(first, USER_ID, "Оладьи", "выпечка", "мука", "Жарить");
+
+        BotLogic second = new BotLogic(new SessionStorage(),
+                new RecipeRepository(file), new IngredientReader());
+
+        Assertions.assertEquals("""
+                                Рецепты категории «супы»:
+                                1. Борщ""", second.handle(USER_ID, "/list супы"));
+    }
+
+    /**
+     * Тестирование файла, сохранённого до появления категорий: рецепты без категории
+     * открываются, а поиск по категории не падает.
+     */
+    @Test
+    void testOldFileWithoutCategories(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("recipes.json");
+        Files.writeString(file, """
+                {"1": [{"id": 1, "name": "Борщ", "ingredients": ["свёкла"], "instruction": "Варить"}]}""");
+        BotLogic logic = new BotLogic(new SessionStorage(),
+                new RecipeRepository(file.toString()), new IngredientReader());
+
+        Assertions.assertEquals("В категории «супы» нет рецептов.",
+                logic.handle(USER_ID, "/list супы"));
+        Assertions.assertEquals("""
+                                1. Борщ
+                                Ингредиенты: свёкла
+                                Инструкция: Варить""", logic.handle(USER_ID, "/recipe 1"));
+        Assertions.assertEquals("""
+                                Ваши рецепты:
+                                1. Борщ""", logic.handle(USER_ID, "/list"));
+    }
+
+    /**
+     * Тестирование удаления категории при редактировании: «нет» убирает категорию,
+     * остальные поля не меняются.
+     */
+    @Test
+    void testEditRemovesCategory() {
+        addRecipeIn(USER_ID, "Борщ", "супы", "свёкла", "Варить");
+        botLogic.handle(USER_ID, "/edit 1");
+        botLogic.handle(USER_ID, "-");
+        botLogic.handle(USER_ID, "Нет");
+        botLogic.handle(USER_ID, "-");
+        botLogic.handle(USER_ID, "-");
+        Assertions.assertEquals("""
+                                1. Борщ
+                                Ингредиенты: свёкла
+                                Инструкция: Варить""", botLogic.handle(USER_ID, "/recipe 1"));
+        Assertions.assertEquals("В категории «супы» нет рецептов.",
+                botLogic.handle(USER_ID, "/list супы"));
+        Assertions.assertEquals("""
+                                Ваши рецепты:
+                                1. Борщ""", botLogic.handle(USER_ID, "/list"));
+    }
+
+    /**
+     * Тестирование команды /categories: пусто, затем список без повторов, у каждого свой.
+     */
+    @Test
+    void testCategoriesCommand() {
+        Assertions.assertEquals("Категорий пока нет. Укажите категорию при добавлении рецепта.",
+                botLogic.handle(USER_ID, "/categories"));
+        addRecipeIn(USER_ID, "Борщ", "супы", "свёкла", "Варить");
+        addRecipeIn(USER_ID, "Оладьи", "выпечка", "мука", "Жарить");
+        addRecipeIn(USER_ID, "Щи", "Супы", "капуста", "Тушить");
+        addRecipe(USER_ID, "Чай", "чай", "Заварить");
+        Assertions.assertEquals("""
+                                Ваши категории: супы, выпечка
+                                Рецепты одной категории: /list <категория>""",
+                botLogic.handle(USER_ID, "/categories"));
+        Assertions.assertEquals("Категорий пока нет. Укажите категорию при добавлении рецепта.",
+                botLogic.handle(OTHER_USER_ID, "/categories"));
+    }
+
+    /**
+     * Тестирование того, что при добавлении и редактировании бот показывает
+     * уже существующие категории.
+     */
+    @Test
+    void testPromptsShowExistingCategories() {
+        addRecipeIn(USER_ID, "Борщ", "супы", "свёкла", "Варить");
+        addRecipeIn(USER_ID, "Оладьи", "выпечка", "мука", "Жарить");
+        Assertions.assertEquals("Укажите категорию рецепта (например, супы) или «-», "
+                        + "чтобы добавить без категории.\nЕсть категории: супы, выпечка",
+                botLogic.handle(USER_ID, "/add Щи"));
+        botLogic.handle(USER_ID, "/edit 1");
+        Assertions.assertEquals("Введите новую категорию, «-», чтобы оставить прежнюю, "
+                        + "или «нет», чтобы убрать категорию.\nЕсть категории: супы, выпечка",
+                botLogic.handle(USER_ID, "-"));
+    }
+
+    /**
+     * Тестирование того, что команда /categories видит категории после перезапуска бота.
+     */
+    @Test
+    void testCategoriesSurviveRestart(@TempDir Path dir) {
+        String file = dir.resolve("recipes.json").toString();
+        BotLogic first = new BotLogic(new SessionStorage(),
+                new RecipeRepository(file), new IngredientReader());
+        addRecipe(first, USER_ID, "Борщ", "супы", "свёкла", "Варить");
+
+        BotLogic second = new BotLogic(new SessionStorage(),
+                new RecipeRepository(file), new IngredientReader());
+
+        Assertions.assertEquals("""
+                                Ваши категории: супы
+                                Рецепты одной категории: /list <категория>""",
+                second.handle(USER_ID, "/categories"));
     }
 }

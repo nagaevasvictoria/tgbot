@@ -1,6 +1,4 @@
 .env
-
-# База данных с рецептами пользователей
 recipes.db
 recipes.db-journal
 recipes.db-wal
